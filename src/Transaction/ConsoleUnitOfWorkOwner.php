@@ -7,6 +7,7 @@ namespace CoolMS\Core\Bundle\Transaction;
 use CoolMS\Core\Transaction\UnitOfWorkOwnerInterface;
 use LogicException;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\Console\Event\ConsoleErrorEvent;
@@ -21,11 +22,18 @@ use function in_array;
  * transaction begins lazily, so a command that refuses before it writes exits with its own code -- never a connection
  * error. A long-running command (a worker, a listener, a loop: `coolms_core.transaction.unscoped_commands`) is not one
  * unit; its messages and events are.
+ *
+ * A command run from inside another (a check that re-runs a dry run, a command calling a subcommand) belongs to the
+ * outer command's unit: only the outermost scoped command opens its unit and decides it, by its own exit code. Ending
+ * the inner command decides nothing, so the outer command never goes on with a unit already closed under it.
  */
 final class ConsoleUnitOfWorkOwner implements EventSubscriberInterface
 {
     private bool $mine = false;
     private bool $failed = false;
+
+    /** How many scoped commands are running, the outermost first. */
+    private int $depth = 0;
 
     /** @param list<string> $unscoped */
     public function __construct(
@@ -50,7 +58,10 @@ final class ConsoleUnitOfWorkOwner implements EventSubscriberInterface
 
     public function open(ConsoleCommandEvent $event): void
     {
-        if (!$this->enabled || null === $this->unit || in_array($event->getCommand()?->getName(), $this->unscoped, true)) {
+        if (!$this->enabled || null === $this->unit || $this->isUnscoped($event->getCommand())) {
+            return;
+        }
+        if (++$this->depth > 1) {
             return;
         }
         $this->unit->begin();
@@ -60,12 +71,17 @@ final class ConsoleUnitOfWorkOwner implements EventSubscriberInterface
 
     public function failed(ConsoleErrorEvent $event): void
     {
-        $this->failed = true;
+        if (1 === $this->depth && !$this->isUnscoped($event->getCommand())) {
+            $this->failed = true;
+        }
     }
 
     public function decide(ConsoleTerminateEvent $event): void
     {
-        if (!$this->mine || null === $this->unit) {
+        if (!$this->mine || null === $this->unit || $this->isUnscoped($event->getCommand())) {
+            return;
+        }
+        if (--$this->depth > 0) {
             return;
         }
         $this->mine = false;
@@ -84,5 +100,10 @@ final class ConsoleUnitOfWorkOwner implements EventSubscriberInterface
             ]);
             $event->setExitCode(1);
         }
+    }
+
+    private function isUnscoped(?Command $command): bool
+    {
+        return in_array($command?->getName(), $this->unscoped, true);
     }
 }
