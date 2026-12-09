@@ -60,9 +60,86 @@ final class ConsoleUnitOfWorkOwnerTest extends TestCase
         self::assertSame([], $this->unit->calls);
     }
 
+    #[Test]
+    public function aCommandRunFromInsideAnotherBelongsToTheOuterUnit(): void
+    {
+        $owner = $this->owner();
+        $outer = $this->start($owner, 'app:act');
+        $inner = $this->start($owner, 'app:dry-run');
+        $this->finish($owner, $inner, 0);
+        self::assertSame(['begin'], $this->unit->calls, 'the inner command neither opens nor decides a unit');
+        self::assertSame(0, $this->finish($owner, $outer, 0));
+        self::assertSame(['begin', 'commit'], $this->unit->calls);
+    }
+
+    #[Test]
+    public function theOuterCommandDecidesByItsOwnExitCode(): void
+    {
+        $owner = $this->owner();
+        $outer = $this->start($owner, 'app:act');
+        $inner = $this->start($owner, 'app:dry-run');
+        $owner->failed(new ConsoleErrorEvent($inner[1], $inner[2], new RuntimeException('inner'), $inner[0]));
+        $this->finish($owner, $inner, 1);
+        $this->finish($owner, $outer, 0);
+        self::assertSame(['begin', 'commit'], $this->unit->calls, 'an inner failure the outer command handled');
+
+        $this->unit->calls = [];
+        $outer = $this->start($owner, 'app:act');
+        $this->finish($owner, $this->start($owner, 'app:dry-run'), 0);
+        $this->finish($owner, $outer, 3);
+        self::assertSame(['begin', 'discard'], $this->unit->calls, 'the outer command failing discards it all');
+    }
+
+    #[Test]
+    public function anUnscopedCommandInsideAScopedOneDecidesNothing(): void
+    {
+        $owner = $this->owner();
+        $outer = $this->start($owner, 'app:act');
+        $inner = $this->start($owner, 'messenger:consume');
+        $owner->failed(new ConsoleErrorEvent($inner[1], $inner[2], new RuntimeException('inner'), $inner[0]));
+        $this->finish($owner, $inner, 1);
+        self::assertSame(['begin'], $this->unit->calls);
+        $this->finish($owner, $outer, 0);
+        self::assertSame(['begin', 'commit'], $this->unit->calls);
+    }
+
+    #[Test]
+    public function theNextCommandOpensItsOwnUnit(): void
+    {
+        $owner = $this->owner();
+        $first = $this->start($owner, 'app:act');
+        $this->finish($owner, $this->start($owner, 'app:dry-run'), 0);
+        $this->finish($owner, $first, 0);
+        $this->finish($owner, $this->start($owner, 'app:act'), 5);
+        self::assertSame(['begin', 'commit', 'begin', 'discard'], $this->unit->calls);
+    }
+
     protected function setUp(): void
     {
         $this->unit = new RecordingUnitOfWork();
+    }
+
+    private function owner(): ConsoleUnitOfWorkOwner
+    {
+        return new ConsoleUnitOfWorkOwner(true, $this->unit, ['messenger:consume'], new NullLogger());
+    }
+
+    /** @return array{Command, ArrayInput, NullOutput} */
+    private function start(ConsoleUnitOfWorkOwner $owner, string $name): array
+    {
+        $run = [new Command($name), new ArrayInput([]), new NullOutput()];
+        $owner->open(new ConsoleCommandEvent(...$run));
+
+        return $run;
+    }
+
+    /** @param array{Command, ArrayInput, NullOutput} $run */
+    private function finish(ConsoleUnitOfWorkOwner $owner, array $run, int $exitCode): int
+    {
+        $terminate = new ConsoleTerminateEvent($run[0], $run[1], $run[2], $exitCode);
+        $owner->decide($terminate);
+
+        return $terminate->getExitCode();
     }
 
     private function runCommand(string $name, int $exitCode, ?RuntimeException $error = null): int
