@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CoolMS\Core\Bundle\Tests\Transaction;
 
 use CoolMS\Core\Bundle\Transaction\ConsoleUnitOfWorkOwner;
+use CoolMS\Core\Transaction\UnitOfWorkException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -112,6 +113,24 @@ final class ConsoleUnitOfWorkOwnerTest extends TestCase
         $this->finish($owner, $first, 0);
         $this->finish($owner, $this->start($owner, 'app:act'), 5);
         self::assertSame(['begin', 'commit', 'begin', 'discard'], $this->unit->calls);
+    }
+
+    #[Test]
+    public function aCommandRefusedInsideAnotherOwnersUnitLeavesTheNextOneItsOwn(): void
+    {
+        $owner = $this->owner();
+        $this->unit->begin();
+        try {
+            $this->start($owner, 'app:act');
+            self::fail('a unit has one owner');
+        } catch (UnitOfWorkException) {
+        }
+        $this->finish($owner, [new Command('app:act'), new ArrayInput([]), new NullOutput()], 1);
+        self::assertSame(['begin'], $this->unit->calls, 'the refused command decides nothing for the other owner');
+        $this->unit->commit();
+
+        $this->finish($owner, $this->start($owner, 'app:act'), 0);
+        self::assertSame(['begin', 'commit', 'begin', 'commit'], $this->unit->calls);
     }
 
     protected function setUp(): void

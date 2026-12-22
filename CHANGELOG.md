@@ -10,6 +10,15 @@ Versioning is described in the [CoolMS contributing guide](https://github.com/co
 history when this file was created. Every entry after that is written in the
 same commit as the change it describes.
 
+## Unreleased
+
+### Fixed
+
+- `ConsoleUnitOfWorkOwner`: a command run from inside another belongs to the outer command's unit of work. The inner
+  command's end closed the unit, and the outer command went on without one.
+- `ConsoleUnitOfWorkOwner`: a command that is refused because another owner's unit is open is not counted as running.
+  It was, so every later command in the same process opened no unit of its own.
+
 ## 2.0.0-alpha9 - 2026-10-29
 
 ### Added
