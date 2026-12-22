@@ -10,7 +10,7 @@ every module extends, the DI extension and compiler passes, the install and
 secret console commands, and the platform's HTTP plumbing.
 
 Notably it contains **no persistence**. Which storage backs the kernel's
-contracts is decided by whichever adapter package is installed — see
+contracts is decided by whichever adapter package is installed; see
 [`coolms/core-doctrine`](https://github.com/coolms/core-doctrine).
 
 ## Installation
@@ -22,7 +22,7 @@ composer require coolms/core-bundle coolms/core-doctrine
 > **Name the adapter, or Composer installs the wrong thing and says it worked.**
 > This bundle pulls in `coolms/core-application`, which requires the virtual
 > `coolms/core-persistence-implementation`. With no adapter that requirement
-> cannot be satisfied — and instead of failing, Composer **backtracks** to a
+> cannot be satisfied, and instead of failing Composer **backtracks** to a
 > release of this bundle from before it declared `coolms/core-application` at all,
 > then reports success.
 >
@@ -72,7 +72,7 @@ interface-to-concrete map the platform resolves at compile time.
 
 > Declare `getAlias()` explicitly in every extension. Symfony derives the alias
 > from the class short name, and `Extension` minus the `Extension` suffix is the
-> empty string — so two modules that both omit it silently collide on every
+> empty string, so two modules that both omit it silently collide on every
 > service id built from the alias.
 
 ## Related packages
