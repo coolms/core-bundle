@@ -22,6 +22,9 @@ final class RecordingUnitOfWork implements UnitOfWorkInterface, UnitOfWorkOwnerI
 
     public function begin(): void
     {
+        if ($this->open) {
+            throw new UnitOfWorkException('a unit is already open');
+        }
         $this->calls[] = 'begin';
         $this->open = true;
     }

@@ -61,10 +61,14 @@ final class ConsoleUnitOfWorkOwner implements EventSubscriberInterface
         if (!$this->enabled || null === $this->unit || $this->isUnscoped($event->getCommand())) {
             return;
         }
-        if (++$this->depth > 1) {
+        if ($this->depth > 0) {
+            ++$this->depth;
+
             return;
         }
+        // Counted once the unit is open: a refused begin leaves nothing for the next command to inherit.
         $this->unit->begin();
+        $this->depth = 1;
         $this->mine = true;
         $this->failed = false;
     }
