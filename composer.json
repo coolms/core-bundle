@@ -20,7 +20,7 @@
         "source": "https://github.com/coolms/core-bundle"
     },
     "require": {
-        "api-platform/core": "^4.2",
+        "api-platform/core": "^4.2 || ^5.0",
         "composer-runtime-api": "^2.0",
         "coolms/core": "^2.0.0-alpha5",
         "coolms/core-application": "^2.0.0-alpha4",
